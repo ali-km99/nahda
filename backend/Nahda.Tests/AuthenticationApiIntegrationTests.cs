@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -19,6 +21,8 @@ namespace Nahda.Tests;
 
 public sealed class AuthenticationApiIntegrationTests
 {
+    private static readonly JsonSerializerOptions ApiJsonOptions = CreateApiJsonOptions();
+
     [Fact]
     public async Task Registration_uses_the_same_response_for_new_and_existing_phone_numbers()
     {
@@ -77,7 +81,7 @@ public sealed class AuthenticationApiIntegrationTests
             password = "StrongPassword1!"
         });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-        var loginSession = await login.Content.ReadFromJsonAsync<AuthSessionResponse>();
+        var loginSession = await login.Content.ReadFromJsonAsync<AuthSessionResponse>(ApiJsonOptions);
         Assert.NotNull(loginSession);
         var setCookie = Assert.Single(login.Headers.GetValues("Set-Cookie"));
         Assert.True(setCookie.Contains("HttpOnly", StringComparison.OrdinalIgnoreCase));
@@ -94,7 +98,7 @@ public sealed class AuthenticationApiIntegrationTests
 
         var refresh = await PostRefreshAsync(client, originalCookie);
         Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
-        var refreshedSession = await refresh.Content.ReadFromJsonAsync<AuthSessionResponse>();
+        var refreshedSession = await refresh.Content.ReadFromJsonAsync<AuthSessionResponse>(ApiJsonOptions);
         Assert.NotNull(refreshedSession);
         var rotatedCookie = GetRefreshCookie(refresh);
         Assert.NotEqual(originalCookie, rotatedCookie);
@@ -119,6 +123,13 @@ public sealed class AuthenticationApiIntegrationTests
         Assert.All(tokens, token => Assert.Equal(64, token.TokenHash.Length));
         Assert.Contains(tokens, token => token.TokenHash == HashToken(originalRawToken));
         Assert.Contains(tokens, token => token.TokenHash == HashToken(rotatedCookie[(rotatedCookie.IndexOf('=') + 1)..]));
+    }
+
+    private static JsonSerializerOptions CreateApiJsonOptions()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        options.Converters.Add(new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false));
+        return options;
     }
 
     private static async Task EnsureDatabaseCreatedAsync(AuthApiFactory factory)
