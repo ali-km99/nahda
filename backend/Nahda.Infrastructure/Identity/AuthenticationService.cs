@@ -169,6 +169,11 @@ public sealed class AuthenticationService(
         };
         var newSession = CreateSessionResponse(user, roleNames, rawReplacement, now, expiresAt);
 
+        // Insert the replacement first so the self-referencing FK is valid when the old row is updated.
+        // Both operations are in the same transaction; a failed conditional update rolls this insert back.
+        db.RefreshTokens.Add(replacement);
+        await db.SaveChangesAsync();
+
         // Conditional update guarantees only one concurrent refresh can consume the old token.
         var revoked = await db.RefreshTokens
             .Where(token => token.Id == stored.Id && token.RevokedAt == null && token.ExpiresAt > now)
@@ -176,9 +181,11 @@ public sealed class AuthenticationService(
                 .SetProperty(token => token.RevokedAt, now)
                 .SetProperty(token => token.ReplacedByTokenId, replacementId));
         if (revoked != 1)
+        {
+            await transaction.RollbackAsync();
             return new AuthenticationResult(AuthenticationOutcome.InvalidRefreshToken);
+        }
 
-        db.RefreshTokens.Add(replacement);
         db.AuditLogs.Add(new AuditLog
         {
             ActorUserId = user.Id,
