@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Nahda.Api.Models;
@@ -157,31 +156,43 @@ public sealed class AuthenticationApiIntegrationTests
     private sealed class AuthApiFactory : WebApplicationFactory<Program>
     {
         private readonly SqliteConnection _connection = new("Data Source=:memory:");
+        private readonly Dictionary<string, string?> _previousEnvironmentValues = new(StringComparer.Ordinal);
 
         public AuthApiFactory()
         {
             _connection.Open();
+
+            var testSettings = new Dictionary<string, string>
+            {
+                ["Authentication__Jwt__SigningKey"] = "test-signing-key-that-is-at-least-32-bytes-long",
+                ["Authentication__Jwt__Issuer"] = "Nahda.Api.Tests",
+                ["Authentication__Jwt__Audience"] = "Nahda.Tests",
+                ["Authentication__Jwt__AccessTokenMinutes"] = "15",
+                ["Authentication__Jwt__RefreshTokenDays"] = "14"
+            };
+
+            foreach (var (key, value) in testSettings)
+            {
+                _previousEnvironmentValues[key] = Environment.GetEnvironmentVariable(key);
+                Environment.SetEnvironmentVariable(key, value);
+            }
         }
 
         protected override void Dispose(bool disposing)
         {
             if (disposing)
+            {
                 _connection.Dispose();
+                foreach (var (key, value) in _previousEnvironmentValues)
+                    Environment.SetEnvironmentVariable(key, value);
+            }
+
             base.Dispose(disposing);
         }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
-            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-                new Dictionary<string, string?>
-                {
-                    ["Authentication:Jwt:SigningKey"] = "test-signing-key-that-is-at-least-32-bytes-long",
-                    ["Authentication:Jwt:Issuer"] = "Nahda.Api.Tests",
-                    ["Authentication:Jwt:Audience"] = "Nahda.Tests",
-                    ["Authentication:Jwt:AccessTokenMinutes"] = "15",
-                    ["Authentication:Jwt:RefreshTokenDays"] = "14"
-                }));
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<DbContextOptions<NahdaDbContext>>();
