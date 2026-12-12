@@ -8,6 +8,8 @@
     <ProjectReference Include="../Nahda.Application/Nahda.Application.csproj" />
     <ProjectReference Include="../Nahda.Infrastructure/Nahda.Infrastructure.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <!-- Pin IdentityModel's transitive vulnerable dependency to the patched release. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
   </ItemGroup>
 </Project>
