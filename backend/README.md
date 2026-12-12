@@ -59,6 +59,6 @@ A .NET 10 / EF Core 10 migration should not be treated as a verified EF Core 8 m
 ## Current limitations
 
 - No EF migration is currently checked in or applied as part of this repository state.
-- No registration/login/token issuance endpoints exist yet; the current API config only validates bearer JWTs.
-- No admin bootstrap, file storage, feature use cases, or frontend exists yet.
+- Phase 2 now includes registration, login, refresh-token rotation, logout, and `/auth/me`; profile/identity/covenant/subscription summaries are not yet wired into `/auth/me`.
+- Password recovery/admin reset, change-password, admin bootstrap, file storage, remaining business use cases, and frontend are not implemented yet.
 - Do not deploy this scaffold. Run restore/build/tests and complete the remaining phases first.

@@ -17,6 +17,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Nahda.Domain/Nahda.Domain.csproj" />
+    <ProjectReference Include="../Nahda.Application/Nahda.Application.csproj" />
     <ProjectReference Include="../Nahda.Infrastructure/Nahda.Infrastructure.csproj" />
+    <ProjectReference Include="../Nahda.Api/Nahda.Api.csproj" />
   </ItemGroup>
 </Project>
