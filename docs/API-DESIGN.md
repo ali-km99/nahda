@@ -13,7 +13,7 @@
 |---|---|
 | النمط | RESTful، JSON |
 | الإصدار | URL Versioning: `/api/v1` |
-| المصادقة | Bearer JWT (Access Token قصير العمر) + Refresh Token (HttpOnly Cookie أو Body — قرار OQ-15) |
+| المصادقة | Bearer JWT قصير العمر + Refresh Token دوّار في Cookie من نوع HttpOnly/Secure/SameSite=Strict (OQ-15) |
 | التفويض | Role-Based + Policy-Based |
 | الأخطاء | ProblemDetails (RFC 7807) بصيغة موحدة |
 | الترقيم | Pagination: `page`, `pageSize` (افتراضي 20، أقصى 100) + `totalCount` |
@@ -64,7 +64,7 @@
 |---|---|---|---|
 | POST | `/auth/register` | عام | تسجيل شاب/ولي أمر برقم الهاتف |
 | POST | `/auth/login` | عام | دخول برقم الهاتف + كلمة المرور |
-| POST | `/auth/refresh` | Refresh Token | تدوير Refresh Token وإصدار Access جديد |
+| POST | `/auth/refresh` | HttpOnly Refresh Cookie | تدوير Refresh Token وإصدار Access جديد |
 | POST | `/auth/logout` | Bearer | إبطال Refresh Token الحالي |
 | GET | `/auth/me` | Bearer | بيانات المستخدم الأساسية + حالته |
 | POST | `/auth/change-password` | Bearer | تغيير كلمة المرور (مُضاف — مُبرر: مذكور نصاً دون مسار) |
@@ -83,49 +83,35 @@
 }
 ```
 
-**Response 201:**
+**Response 202 (same for a new or already-registered phone):**
 ```json
-{
-  "userId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-  "phoneNumber": "+218911234567",
-  "accountType": "YoungMan",
-  "accountStatus": "Active",
-  "accessToken": "...",
-  "refreshToken": "...",
-  "accessTokenExpiresAt": "2026-12-11T15:30:00Z"
-}
+{ "message": "إذا كانت بيانات التسجيل صالحة، يمكنك محاولة تسجيل الدخول." }
 ```
 
-**Errors:** `400 VALIDATION_ERROR`، `409 PHONE_ALREADY_EXISTS` (رسالة آمنة).
+لا يُعاد Token من التسجيل؛ يسجل المستخدم الدخول عبر `/auth/login` بعد ذلك. توحيد الاستجابة يمنع كشف وجود الرقم (OQ-02). أخطاء صيغة الرقم وكلمة المرور ونوع الحساب تُعاد كـ`400 VALIDATION_ERROR` دون ذكر ما إذا كان الرقم مسجلاً.
+
+كلمة المرور لا تقل عن 12 محرفاً وتحتوي حرفاً كبيراً وصغيراً ورقماً ورمزاً غير أبجدي رقمي. نوع الحساب محصور في `YoungMan` أو `Guardian`.
 
 ### 2.2 POST /auth/login
 
 **Request:** `{ "phoneNumber": "...", "password": "..." }`
-**Response 200:** كـ Register + `lastLoginAt`.
-**Errors:** `401 INVALID_CREDENTIALS` (رسالة موحدة لا تكشف السبب)، `403 ACCOUNT_SUSPENDED`، `429 TOO_MANY_ATTEMPTS`.
+**Response 200:** بيانات المستخدم الأساسية + Access Token قصير العمر؛ يُرسل Refresh Token حصراً في Cookie باسم `__Host-nahda-refresh` (HttpOnly, Secure, SameSite=Strict, Path=/).
+**Errors:** `401 INVALID_CREDENTIALS` (رسالة موحدة لا تكشف السبب)، `403 ACCOUNT_UNAVAILABLE`، `429 TOO_MANY_ATTEMPTS`.
 
 ### 2.3 GET /auth/me
 
+**Current Phase 2 response:**
 ```json
 {
   "userId": "...",
   "phoneNumber": "+218...",
   "fullName": "...",
   "accountType": "YoungMan",
-  "accountStatus": "Active",
-  "profileStatus": "Incomplete",
-  "identityStatus": "NotSubmitted",
-  "covenantAccepted": false,
-  "covenantVersion": "1.0",
-  "subscription": {
-    "status": "Active",
-    "startsAt": "2026-12-01T00:00:00Z",
-    "endsAt": "2026-12-31T00:00:00Z",
-    "monthlyContactLimit": 5,
-    "contactsUsedThisPeriod": 2
-  }
+  "accountStatus": "Active"
 }
 ```
+
+Profile, identity, covenant, and subscription summaries will be added only when their corresponding lifecycle services are implemented and tested.
 
 ---
 

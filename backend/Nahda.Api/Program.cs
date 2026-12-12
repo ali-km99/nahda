@@ -1,11 +1,13 @@
 using System.Net;
 using System.Text;
+using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Nahda.Application.Authentication;
 using Nahda.Infrastructure.Identity;
 using Nahda.Infrastructure.Persistence;
 
@@ -22,19 +24,28 @@ var jwtSigningKey = builder.Configuration["Authentication:Jwt:SigningKey"]
 var signingKeyBytes = Encoding.UTF8.GetBytes(jwtSigningKey);
 if (signingKeyBytes.Length < 32)
     throw new InvalidOperationException("Authentication:Jwt:SigningKey must be at least 32 bytes.");
+var accessTokenMinutes = builder.Configuration.GetValue<int>("Authentication:Jwt:AccessTokenMinutes", 15);
+var refreshTokenDays = builder.Configuration.GetValue<int>("Authentication:Jwt:RefreshTokenDays", 14);
+if (accessTokenMinutes is < 1 or > 30)
+    throw new InvalidOperationException("Authentication:Jwt:AccessTokenMinutes must be between 1 and 30.");
+if (refreshTokenDays is < 7 or > 30)
+    throw new InvalidOperationException("Authentication:Jwt:RefreshTokenDays must be between 7 and 30.");
 
 builder.Services.AddProblemDetails();
-builder.Services.AddControllers();
+builder.Services.AddControllers().AddJsonOptions(options =>
+    options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false)));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddHealthChecks();
 builder.Services.AddDbContext<NahdaDbContext>(options => options.UseSqlServer(connectionString));
+builder.Services.Configure<AuthTokenOptions>(builder.Configuration.GetSection("Authentication:Jwt"));
+builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 
 builder.Services
     .AddIdentityCore<ApplicationUser>(options =>
     {
         options.User.RequireUniqueEmail = false;
-        options.Password.RequiredLength = 12;
+        options.Password.RequiredLength = RegistrationPasswordPolicy.MinimumLength;
         options.Password.RequireDigit = true;
         options.Password.RequireLowercase = true;
         options.Password.RequireUppercase = true;
@@ -60,6 +71,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(signingKeyBytes),
             ValidateLifetime = true,
+            RoleClaimType = "role",
             ClockSkew = TimeSpan.FromSeconds(30)
         };
     });
@@ -89,6 +101,24 @@ builder.Services.AddRateLimiter(options =>
         {
             PermitLimit = 100,
             Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+    options.AddPolicy("auth-login", context => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: $"login-ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}",
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 5,
+            Window = TimeSpan.FromMinutes(15),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+    options.AddPolicy("auth-register", context => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: $"register-ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}",
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 3,
+            Window = TimeSpan.FromHours(1),
             QueueLimit = 0,
             AutoReplenishment = true
         }));
@@ -130,8 +160,8 @@ else
 }
 app.UseHttpsRedirection();
 app.UseCors();
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllers().RequireRateLimiting("api");
 app.MapHealthChecks("/health").AllowAnonymous();
