@@ -1,0 +1,7 @@
+**/bin/
+**/obj/
+**/TestResults/
+appsettings.Development.json
+.env
+.env.*
+App_Data/
