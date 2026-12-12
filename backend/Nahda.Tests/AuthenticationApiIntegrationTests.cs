@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -185,7 +184,6 @@ public sealed class AuthenticationApiIntegrationTests
                 }));
             builder.ConfigureServices(services =>
             {
-                services.RemoveAll<IDbContextOptionsConfiguration<NahdaDbContext>>();
                 services.RemoveAll<DbContextOptions<NahdaDbContext>>();
                 services.RemoveAll<DbContextOptions>();
                 services.RemoveAll<NahdaDbContext>();
