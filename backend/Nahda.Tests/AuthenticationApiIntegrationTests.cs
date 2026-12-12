@@ -121,8 +121,9 @@ public sealed class AuthenticationApiIntegrationTests
         Assert.Equal(2, tokens.Count);
         Assert.All(tokens, token => Assert.NotNull(token.RevokedAt));
         Assert.All(tokens, token => Assert.Equal(64, token.TokenHash.Length));
-        Assert.Contains(tokens, token => token.TokenHash == HashToken(originalRawToken));
-        Assert.Contains(tokens, token => token.TokenHash == HashToken(rotatedCookie[(rotatedCookie.IndexOf('=') + 1)..]));
+        var originalToken = Assert.Single(tokens.Where(token => token.TokenHash == HashToken(originalRawToken)));
+        var replacementToken = Assert.Single(tokens.Where(token => token.TokenHash == HashToken(rotatedCookie[(rotatedCookie.IndexOf('=') + 1)..])));
+        Assert.Equal(replacementToken.Id, originalToken.ReplacedByTokenId);
     }
 
     private static JsonSerializerOptions CreateApiJsonOptions()
